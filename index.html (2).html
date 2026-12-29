@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Housemoney · Banco de Casa</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% -10%, #1e40af 0%, #0f172a 48%, #07111f 100%);
+      background-attachment: fixed;
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Canvas de nieve suave (no bloquea clics ni scroll) */
+    #snow-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Muñeco de nieve animado en la esquina inferior derecha */
+    .snowman-widget {
+      position: fixed;
+      right: 10px;
+      bottom: 8px;
+      width: 88px;
+      height: auto;
+      pointer-events: none;
+      z-index: 20;
+      filter: drop-shadow(0 8px 18px rgba(7, 17, 31, 0.55));
+      opacity: 0.95;
+      transition: transform 0.3s ease;
+    }
+
+    @media (min-width: 640px) {
+      .snowman-widget {
+        right: 22px;
+        bottom: 16px;
+        width: 124px;
+      }
+    }
+
+    /* Animación del brazo saludando */
+    .snowman-wave-arm {
+      transform-origin: 68px 72px;
+      animation: waveHello 2.2s ease-in-out infinite;
+    }
+
+    @keyframes waveHello {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(-28deg); }
+      50% { transform: rotate(6deg); }
+      75% { transform: rotate(-24deg); }
+    }
+
+    /* Balanceo suave del cuerpo del muñeco */
+    .snowman-bob {
+      animation: snowmanBob 3.6s ease-in-out infinite;
+    }
+
+    @keyframes snowmanBob {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+
+    /* Destellos ambientales */
+    .sparkle {
+      position: fixed;
+      border-radius: 9999px;
+      background: rgba(224, 242, 254, 0.6);
+      pointer-events: none;
+      animation: floatSparkle linear infinite;
+      z-index: 0;
+    }
+
+    @keyframes floatSparkle {
+      0% { transform: translateY(0px) scale(0.8); opacity: 0; }
+      20% { opacity: 0.7; }
+      80% { opacity: 0.4; }
+      100% { transform: translateY(-48px) scale(1.1); opacity: 0; }
+    }
+
+    /* Animación suave de la moneda central */
+    .coin-wrapper {
+      filter: drop-shadow(0 18px 34px rgba(245, 158, 11, 0.30));
+      transition: transform 0.25s ease;
+    }
+    .coin-wrapper:active {
+      transform: scale(0.95);
+    }
+
+    @keyframes gentleFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .coin-float {
+      animation: gentleFloat 4s ease-in-out infinite;
+    }
+
+    /* Ocultar barra de scroll horizontal */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Animación modales */
+    .modal-enter {
+      animation: modalFadeIn 0.2s ease-out forwards;
+    }
+    @keyframes modalFadeIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Toast */
+    .toast-enter {
+      animation: toastSlide 0.25s ease-out forwards;
+    }
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    /* Tarjeta cristal */
+    .glass-card {
+      background: rgba(22, 28, 46, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-400 selection:text-slate-950">
+
+  <!-- Destellos de fondo -->
+  <div id="sparkles-container" aria-hidden="true"></div>
+
+  <!-- Nieve cayendo suavemente -->
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Muñeco de nieve saludando (SVG integrado, no bloquea clics) -->
+  <div class="snowman-widget" aria-hidden="true">
+    <svg viewBox="0 0 120 140" class="w-full h-auto snowman-bob" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <!-- Sombra en la base -->
+      <ellipse cx="56" cy="130" rx="34" ry="7" fill="#020617" fill-opacity="0.45" />
+
+      <!-- Brazo izquierdo estático -->
+      <g stroke="#78350f" stroke-width="3.2" stroke-linecap="round">
+        <line x1="36" y1="74" x2="14" y2="62" />
+        <line x1="20" y1="65" x2="15" y2="56" />
+        <line x1="18" y1="64" x2="10" y2="66" />
+      </g>
+
+      <!-- Brazo derecho que saluda -->
+      <g class="snowman-wave-arm" stroke="#78350f" stroke-width="3.4" stroke-linecap="round">
+        <line x1="68" y1="72" x2="98" y2="48" />
+        <line x1="91" y1="53" x2="94" y2="40" />
+        <line x1="94" y1="51" x2="106" y2="50" />
+        <line x1="96" y1="49" x2="102" y2="41" />
+      </g>
+
+      <!-- Cuerpo inferior -->
+      <circle cx="56" cy="106" r="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+      <!-- Botones -->
+      <circle cx="56" cy="96" r="3" fill="#1e293b" />
+      <circle cx="56" cy="108" r="3" fill="#1e293b" />
+      <circle cx="56" cy="120" r="2.8" fill="#1e293b" />
+
+      <!-- Cuerpo medio -->
+      <circle cx="56" cy="74" r="20" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+      <circle cx="56" cy="72" r="2.6" fill="#1e293b" />
+      <circle cx="56" cy="82" r="2.6" fill="#1e293b" />
+
+      <!-- Bufanda roja -->
+      <path d="M 38 56 Q 56 64 74 56 L 74 63 Q 56 71 38 63 Z" fill="#ef4444" stroke="#b91c1c" stroke-width="1" />
+      <path d="M 62 61 L 72 60 L 76 80 L 66 82 Z" fill="#dc2626" stroke="#b91c1c" stroke-width="1" />
+      <!-- Rayas blancas de la bufanda -->
+      <line x1="66" y1="74" x2="75" y2="73" stroke="#fecaca" stroke-width="2" stroke-linecap="round" />
+      <line x1="67" y1="79" x2="76" y2="78" stroke="#fecaca" stroke-width="2" stroke-linecap="round" />
+
+      <!-- Cabeza -->
+      <circle cx="56" cy="44" r="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+      <!-- Mejillas rosadas -->
+      <circle cx="46" cy="46" r="2.8" fill="#fda4af" opacity="0.7" />
+      <circle cx="66" cy="46" r="2.8" fill="#fda4af" opacity="0.7" />
+      <!-- Ojos -->
+      <circle cx="50" cy="40" r="2.2" fill="#0f172a" />
+      <circle cx="62" cy="40" r="2.2" fill="#0f172a" />
+      <circle cx="50.7" cy="39.3" r="0.7" fill="#ffffff" />
+      <circle cx="62.7" cy="39.3" r="0.7" fill="#ffffff" />
+      <!-- Nariz de zanahoria -->
+      <polygon points="56,42 56,47 71,46" fill="#f97316" stroke="#c2410c" stroke-width="0.6" />
+      <!-- Sonrisa -->
+      <path d="M 49 50 Q 56 55 63 50" stroke="#0f172a" stroke-width="1.8" stroke-linecap="round" fill="none" />
+
+      <!-- Sombrero de copa -->
+      <rect x="37" y="27" width="38" height="5" rx="2.5" fill="#1e293b" />
+      <rect x="44" y="10" width="24" height="19" rx="3" fill="#0f172a" />
+      <!-- Cinta roja del sombrero -->
+      <rect x="44" y="22" width="24" height="5" fill="#ef4444" />
+      <!-- Acebo/detalle verde en el sombrero -->
+      <circle cx="62" cy="24.5" r="2" fill="#fde047" />
+    </svg>
+  </div>
+
+  <!-- Contenedor principal mobile-first centrado en escritorio -->
+  <div class="relative z-10 max-w-md mx-auto min-h-screen flex flex-col px-4 pt-5 pb-24">
+
+    <!-- Cabecera superior: selector de perfiles y botón de ajustes -->
+    <header class="flex items-center justify-between gap-2 mb-5">
+      <div id="profiles-bar" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 flex-1 min-w-0"></div>
+      <button
+        id="btn-open-settings"
+        type="button"
+        title="Ajustes"
+        class="shrink-0 w-10 h-10 rounded-2xl glass-card flex items-center justify-center text-lg hover:bg-slate-800/80 active:scale-95 transition"
+      >
+        ⚙️
+      </button>
+    </header>
+
+    <!-- Sección principal: avatar, nombre y moneda central -->
+    <section class="flex flex-col items-center text-center mb-5">
+      <div id="hero-avatar-ring" class="w-16 h-16 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 p-0.5 shadow-lg shadow-sky-500/25 mb-2">
+        <div class="w-full h-full rounded-full bg-slate-900 flex items-center justify-center text-3xl select-none">
+          <span id="hero-avatar">🐼</span>
+        </div>
+      </div>
+
+      <p class="text-xs font-medium text-slate-300/80">La cuenta de</p>
+      <div class="flex items-center justify-center gap-2 mb-3">
+        <h1 id="hero-name" class="text-2xl sm:text-3xl font-black text-white tracking-tight">Yulen</h1>
+        <span id="soft-mode-badge" class="hidden px-2 py-0.5 rounded-full bg-pink-500/25 border border-pink-400/40 text-[10px] font-bold text-pink-200 uppercase tracking-wider">
+          Modo suave
+        </span>
+      </div>
+
+      <!-- Moneda central animada -->
+      <div id="hero-coin" class="coin-wrapper coin-float cursor-pointer select-none mb-3 w-48 sm:w-52">
+        <svg viewBox="0 0 240 240" class="w-full h-auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="goldOuter" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fef08a" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#b45309" />
+            </linearGradient>
+            <linearGradient id="goldRing" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#fde047" />
+              <stop offset="100%" stop-color="#d97706" />
+            </linearGradient>
+            <radialGradient id="innerSky" cx="50%" cy="35%" r="65%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#1d4ed8" />
+            </radialGradient>
+            <path id="coinTextTop" d="M 38,120 A 82,82 0 1,1 202,120" fill="none" />
+            <path id="coinTextBottom" d="M 38,120 A 82,82 0 0,0 202,120" fill="none" />
+          </defs>
+          <!-- Borde exterior -->
+          <circle cx="120" cy="120" r="114" fill="url(#goldOuter)" stroke="#fef08a" stroke-width="2" />
+          <!-- Anillo dorado -->
+          <circle cx="120" cy="120" r="102" fill="url(#goldRing)" stroke="#92400e" stroke-width="2" stroke-opacity="0.4" />
+          <!-- Punteado interior -->
+          <circle cx="120" cy="120" r="68" fill="none" stroke="#fef9c3" stroke-width="2.5" stroke-dasharray="2 7" />
+
+          <!-- Texto circular superior -->
+          <text fill="#78350f" font-size="17" font-weight="900" letter-spacing="5">
+            <textPath href="#coinTextTop" startOffset="50%" text-anchor="middle">
+              ★ HOUSEMONEY ★
+            </textPath>
+          </text>
+          <!-- Texto circular inferior -->
+          <text fill="#78350f" font-size="15" font-weight="800" letter-spacing="4">
+            <textPath href="#coinTextBottom" startOffset="50%" text-anchor="middle">
+              BANCO DE CASA
+            </textPath>
+          </text>
+
+          <!-- Fondo azul central -->
+          <circle cx="120" cy="120" r="62" fill="url(#innerSky)" stroke="#fef08a" stroke-width="3" />
+
+          <!-- Destellos internos -->
+          <circle cx="84" cy="96" r="3" fill="#bae6fd" opacity="0.85" />
+          <circle cx="158" cy="92" r="2.5" fill="#bae6fd" opacity="0.8" />
+          <circle cx="156" cy="146" r="3.5" fill="#bae6fd" opacity="0.7" />
+          <circle cx="82" cy="144" r="2" fill="#bae6fd" opacity="0.7" />
+
+          <!-- Icono de Casa con corazón en el centro -->
+          <g transform="translate(120, 122)">
+            <path d="M -38 -4 L 0 -36 L 38 -4 Z" fill="#fef08a" stroke="#f59e0b" stroke-width="3" stroke-linejoin="round" />
+            <rect x="-28" y="-4" width="56" height="38" rx="6" fill="#ffffff" />
+            <rect x="-9" y="13" width="18" height="21" rx="4" fill="#f59e0b" />
+            <circle cx="4" cy="24" r="1.8" fill="#fef08a" />
+            <rect x="-21" y="4" width="9" height="9" rx="2" fill="#38bdf8" />
+            <rect x="12" y="4" width="9" height="9" rx="2" fill="#38bdf8" />
+            <rect x="14" y="-27" width="9" height="14" rx="2" fill="#fbbf24" />
+            <!-- Corazón cálido -->
+            <path d="M 0 -10 C -4 -14 -10 -12 -10 -7 C -10 -3 -4 0 0 4 C 4 0 10 -3 10 -7 C 10 -12 4 -14 0 -10 Z" fill="#f43f5e" transform="scale(0.85) translate(0, -14)" />
+          </g>
+        </svg>
+      </div>
+
+      <!-- Saldo -->
+      <div class="flex items-baseline justify-center gap-2">
+        <span id="hero-balance" class="text-5xl font-black tracking-tight text-sky-300 tabular-nums drop-shadow">0</span>
+        <span class="text-xl font-extrabold text-amber-400">HM</span>
+      </div>
+      <p id="hero-balance-label" class="text-[11px] font-bold tracking-[0.2em] uppercase text-slate-300/80 mt-1">
+        Housemoney ahorradas
+      </p>
+    </section>
+
+    <!-- Aviso amable para Modo suave -->
+    <section id="soft-mode-banner" class="hidden mb-4">
+      <div class="rounded-2xl bg-pink-950/60 border border-pink-400/30 p-3.5 flex items-center gap-3">
+        <span class="text-2xl shrink-0">🌟</span>
+        <p class="text-xs text-pink-100 leading-relaxed">
+          <strong class="text-pink-200">Modo suave activo:</strong> Pensado para sus 2 añitos. Destacamos estrellitas, abrazos y premios simbólicos sin multas fuertes.
+        </p>
+      </div>
+    </section>
+
+    <!-- Botón destacado: Paga semanal (+100 monedas) -->
+    <section class="mb-5">
+      <button
+        id="btn-weekly-allowance"
+        type="button"
+        class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 active:scale-[0.98] transition"
+      >
+        <span class="text-lg">💰</span>
+        <span id="btn-weekly-label">+100 monedas (Paga semanal)</span>
+      </button>
+    </section>
+
+    <!-- Banner de cuenta atrás -->
+    <section class="mb-5">
+      <button
+        id="btn-edit-countdown"
+        type="button"
+        class="w-full text-left relative overflow-hidden rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-blue-900/90 via-indigo-900/90 to-sky-800/90 border border-sky-400/25 shadow-xl shadow-blue-950/50 hover:border-sky-300/45 transition group"
+      >
+        <div class="absolute -right-4 -bottom-4 text-7xl opacity-20 group-hover:scale-110 transition select-none" id="countdown-bg-emoji">👑</div>
+        <div class="relative z-10 flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-1.5 mb-1">
+              <span class="text-lg" id="countdown-emoji">🎄</span>
+              <span class="text-sm font-extrabold text-white" id="countdown-title">¡Felices fiestas!</span>
+            </div>
+            <p class="text-sm sm:text-base font-bold text-sky-100" id="countdown-text">
+              Calculando días...
+            </p>
+            <p class="text-[11px] text-sky-200/75 mt-1" id="countdown-date-label">
+              Toca para editar la fecha
+            </p>
+          </div>
+          <div class="shrink-0 bg-white/15 backdrop-blur-sm border border-white/20 rounded-2xl px-3.5 py-2 text-center min-w-[68px]">
+            <span id="countdown-days" class="block text-2xl font-black text-amber-300 leading-none tabular-nums">0</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-100">días</span>
+          </div>
+        </div>
+      </button>
+    </section>
+
+    <!-- Resumen semanal ("Esta semana") -->
+    <section class="glass-card rounded-3xl p-4 mb-5 shadow-lg">
+      <div class="flex items-center justify-between mb-3 px-0.5">
+        <div class="flex items-center gap-2">
+          <span class="text-base">📅</span>
+          <h3 class="text-sm font-bold text-white">Esta semana</h3>
+        </div>
+        <span id="week-range-label" class="text-[11px] font-medium text-slate-400">Lun - Dom</span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="rounded-2xl bg-emerald-950/75 border border-emerald-500/30 p-3 text-center">
+          <p id="week-earned" class="text-xl sm:text-2xl font-black text-emerald-400 tabular-nums leading-tight">+0</p>
+          <p class="text-[11px] font-semibold text-emerald-200/80 mt-0.5">Ganado</p>
+        </div>
+        <div class="rounded-2xl bg-rose-950/75 border border-rose-500/30 p-3 text-center">
+          <p id="week-fines" class="text-xl sm:text-2xl font-black text-rose-400 tabular-nums leading-tight">-0</p>
+          <p class="text-[11px] font-semibold text-rose-200/80 mt-0.5">Multas</p>
+        </div>
+        <div class="rounded-2xl bg-amber-950/75 border border-amber-500/30 p-3 text-center">
+          <p id="week-spent" class="text-xl sm:text-2xl font-black text-amber-400 tabular-nums leading-tight">0</p>
+          <p class="text-[11px] font-semibold text-amber-200/80 mt-0.5">Gastado</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Botones de acción rápida -->
+    <section class="grid grid-cols-3 gap-2.5 mb-6">
+      <button
+        type="button"
+        data-open-modal="earn"
+        class="flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-gradient-to-b from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 text-white font-bold shadow-lg shadow-emerald-900/40 active:scale-95 transition"
+      >
+        <span class="text-xl leading-none">＋</span>
+        <span id="btn-earn-label" class="text-xs sm:text-sm">Ganar</span>
+      </button>
+
+      <button
+        id="btn-open-fine"
+        type="button"
+        data-open-modal="fine"
+        class="flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white font-bold shadow-lg shadow-rose-900/40 active:scale-95 transition"
+      >
+        <span class="text-xl leading-none">－</span>
+        <span id="btn-fine-label" class="text-xs sm:text-sm">Multa</span>
+      </button>
+
+      <button
+        type="button"
+        data-open-modal="shop"
+        class="flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl bg-gradient-to-b from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold shadow-lg shadow-amber-900/40 active:scale-95 transition"
+      >
+        <span class="text-xl leading-none">🛒</span>
+        <span class="text-xs sm:text-sm">Tienda</span>
+      </button>
+    </section>
+
+    <!-- Historial cronológico -->
+    <section class="glass-card rounded-3xl p-4 shadow-lg flex-1">
+      <div class="flex items-center justify-between mb-3 px-0.5">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🧾</span>
+          <h3 class="text-sm font-bold text-white">Últimos movimientos</h3>
+        </div>
+        <span id="tx-count-badge" class="text-[11px] font-semibold text-slate-300 bg-white/5 px-2.5 py-0.5 rounded-full">0</span>
+      </div>
+
+      <div id="transactions-list" class="space-y-2"></div>
+    </section>
+
+    <footer class="text-center text-[11px] text-slate-400/75 mt-6">
+      Housemoney · Guardado automáticamente en este dispositivo
+    </footer>
+  </div>
+
+  <!-- ================= MODALES ================= -->
+  <div id="modal-backdrop" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-40 hidden items-end sm:items-center justify-center p-0 sm:p-4">
+
+    <!-- Modal: Ganar monedas / Estrellitas -->
+    <div id="modal-earn" class="hidden modal-panel w-full sm:max-w-md bg-slate-900 border border-slate-700/80 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="modal-earn-title" class="text-lg font-extrabold text-emerald-400 flex items-center gap-2">
+          <span>✨</span> Sumar Housemoney
+        </h3>
+        <button type="button" data-close-modal class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+
+      <p class="text-xs text-slate-400 mb-3">Toca una acción rápida o escribe un concepto manual:</p>
+      <div id="quick-earn-list" class="grid grid-cols-1 gap-2 mb-4"></div>
+
+      <form id="form-custom-earn" class="border-t border-slate-800 pt-4 space-y-3">
+        <p class="text-xs font-bold text-slate-300 uppercase tracking-wider">Añadir manual</p>
+        <div class="flex gap-2">
+          <input id="earn-concept" type="text" placeholder="Ej. Ayudar a recoger" required class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400" />
+          <input id="earn-amount" type="number" min="1" max="9999" value="10" required class="w-24 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-emerald-400 text-center focus:outline-none focus:border-emerald-400" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition active:scale-[0.98]">
+          Añadir monedas
+        </button>
+      </form>
+    </div>
+
+    <!-- Modal: Multa -->
+    <div id="modal-fine" class="hidden modal-panel w-full sm:max-w-md bg-slate-900 border border-slate-700/80 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-extrabold text-rose-400 flex items-center gap-2">
+          <span>⚠️</span> Aplicar multa
+        </h3>
+        <button type="button" data-close-modal class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+
+      <!-- Aviso suave si está en perfil de 2 años -->
+      <div id="fine-soft-warning" class="hidden mb-3 p-3 rounded-2xl bg-pink-950/70 border border-pink-400/35 text-xs text-pink-100">
+        🌸 <strong>Recordatorio:</strong> Este perfil está en <strong>Modo suave (2 añitos)</strong>. Mejor usar refuerzo positivo, o si lo necesitas, un toque simbólico muy bajito (-1 o -2 HM).
+      </div>
+
+      <p class="text-xs text-slate-400 mb-3">Conceptos rápidos (siempre con aviso previo):</p>
+      <div id="quick-fine-list" class="grid grid-cols-1 gap-2 mb-4"></div>
+
+      <form id="form-custom-fine" class="border-t border-slate-800 pt-4 space-y-3">
+        <p class="text-xs font-bold text-slate-300 uppercase tracking-wider">Multa manual</p>
+        <div class="flex gap-2">
+          <input id="fine-concept" type="text" placeholder="Ej. No recoger los juguetes" required class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-rose-400" />
+          <input id="fine-amount" type="number" min="1" max="9999" value="5" required class="w-24 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-rose-400 text-center focus:outline-none focus:border-rose-400" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-sm transition active:scale-[0.98]">
+          Restar monedas
+        </button>
+      </form>
+    </div>
+
+    <!-- Modal: Tienda -->
+    <div id="modal-shop" class="hidden modal-panel w-full sm:max-w-md bg-slate-900 border border-slate-700/80 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-lg font-extrabold text-amber-400 flex items-center gap-2">
+          <span>🛒</span> Tienda de premios
+        </h3>
+        <button type="button" data-close-modal class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-400 mb-4">
+        Saldo disponible: <span id="shop-balance" class="font-bold text-amber-300">0 HM</span>
+      </p>
+
+      <div id="shop-items-list" class="space-y-2.5 mb-5"></div>
+
+      <form id="form-add-reward" class="border-t border-slate-800 pt-4 space-y-3">
+        <p class="text-xs font-bold text-slate-300 uppercase tracking-wider">Añadir nuevo premio</p>
+        <div class="flex gap-2">
+          <input id="reward-emoji" type="text" value="🎁" maxlength="2" class="w-14 bg-slate-800 border border-slate-700 rounded-xl px-2 py-2.5 text-center text-lg focus:outline-none focus:border-amber-400" />
+          <input id="reward-name" type="text" placeholder="Nombre del premio" required class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-amber-400" />
+          <input id="reward-cost" type="number" min="1" max="9999" value="25" required class="w-20 bg-slate-800 border border-slate-700 rounded-xl px-2 py-2.5 text-sm font-bold text-amber-400 text-center focus:outline-none focus:border-amber-400" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-400/40 text-amber-300 font-bold text-sm transition">
+          + Guardar en la tienda
+        </button>
+      </form>
+    </div>
+
+    <!-- Modal: Ajustes -->
+    <div id="modal-settings" class="hidden modal-panel w-full sm:max-w-md bg-slate-900 border border-slate-700/80 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-extrabold text-white flex items-center gap-2">
+          <span>⚙️</span> Ajustes
+        </h3>
+        <button type="button" data-close-modal class="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+
+      <!-- Sección: Paga semanal -->
+      <div class="mb-6 p-3.5 rounded-2xl bg-amber-950/35 border border-amber-500/25">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-amber-300 mb-2">Paga semanal</h4>
+        <div class="flex items-center gap-2 mb-2.5">
+          <label for="input-weekly-amount" class="text-xs text-slate-300 flex-1">Cantidad por defecto (HM):</label>
+          <input id="input-weekly-amount" type="number" min="1" max="9999" class="w-24 bg-slate-900 border border-amber-500/40 rounded-xl px-2.5 py-1.5 text-sm font-extrabold text-amber-300 text-center focus:outline-none focus:border-amber-400" />
+        </div>
+        <button
+          id="btn-save-weekly-amount"
+          type="button"
+          class="w-full py-2 mb-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-bold text-xs transition"
+        >
+          Guardar cantidad de paga semanal
+        </button>
+        <button
+          id="btn-pay-all-kids"
+          type="button"
+          class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs transition active:scale-[0.98]"
+        >
+          💰 Añadir paga semanal a TODOS los peques
+        </button>
+      </div>
+
+      <!-- Sección: Perfiles -->
+      <div class="mb-6 border-t border-slate-800 pt-5">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Perfiles de la casa</h4>
+        <p class="text-[11px] text-slate-500 mb-2.5">Marca 🌸 para activar el "Modo suave" (2 añitos).</p>
+        <div id="settings-profiles-list" class="space-y-2 mb-3"></div>
+
+        <form id="form-add-profile" class="flex gap-2 items-center">
+          <input id="new-profile-avatar" type="text" value="🧒" maxlength="2" class="w-11 bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-center text-base focus:outline-none focus:border-sky-400" />
+          <input id="new-profile-name" type="text" placeholder="Nuevo nombre..." required class="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-400" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shrink-0">Añadir</button>
+        </form>
+      </div>
+
+      <!-- Sección: Cuenta atrás -->
+      <div class="border-t border-slate-800 pt-5 mb-6">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Banner festivo / Cuenta atrás</h4>
+        <form id="form-countdown" class="space-y-2.5">
+          <div class="flex gap-2">
+            <input id="input-cd-emoji" type="text" maxlength="2" class="w-12 bg-slate-800 border border-slate-700 rounded-xl px-2 py-2 text-center text-lg focus:outline-none focus:border-sky-400" />
+            <input id="input-cd-title" type="text" placeholder="Ej. ¡Felices fiestas!" required class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+          </div>
+          <input id="input-cd-label" type="text" placeholder="Ej. para Reyes" required class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+          <div class="flex items-center gap-2">
+            <label for="input-cd-date" class="text-xs text-slate-400 shrink-0">Fecha:</label>
+            <input id="input-cd-date" type="date" required class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-400" />
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-bold text-sm transition">
+            Guardar cuenta atrás
+          </button>
+        </form>
+      </div>
+
+      <!-- Sección: Copia de seguridad y reinicio -->
+      <div class="border-t border-slate-800 pt-5 space-y-2.5">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Copia de seguridad</h4>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-export-json" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition">
+            ⬇️ Exportar JSON
+          </button>
+          <label class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs text-center cursor-pointer transition">
+            ⬆️ Importar JSON
+            <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+
+        <button
+          id="btn-reset-data"
+          type="button"
+          class="w-full py-2.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/30 text-rose-300 font-bold text-xs transition"
+        >
+          🗑️ Reiniciar todos los datos
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de notificación -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-2xl bg-slate-900 border border-amber-400/45 text-sm font-bold text-white shadow-2xl toast-enter whitespace-nowrap max-w-[92vw] truncate"></div>
+
+  <script>
+    /**
+     * HOUSEMONEY · BANCO DE CASA
+     * Versión personalizada con Yulen, Yeray Eloy, Alan y Pequeña (2 años · Modo suave).
+     */
+    const STORAGE_KEY = 'housemoney_v2_family_state';
+
+    const DEFAULT_STATE = {
+      activeProfileId: 'yulen',
+      weeklyAllowance: 100,
+      profiles: [
+        { id: 'yulen', name: 'Yulen', avatar: '🐼', softMode: false },
+        { id: 'yeray-eloy', name: 'Yeray Eloy', avatar: '🦁', softMode: false },
+        { id: 'alan', name: 'Alan', avatar: '🚀', softMode: false },
+        { id: 'pequena', name: 'Pequeña (2 años)', avatar: '🧸', softMode: true }
+      ],
+      countdown: {
+        emoji: '🎄',
+        title: '¡Felices fiestas!',
+        label: 'para Reyes',
+        date: '2027-01-06'
+      },
+      quickEarn: [
+        { concept: 'Hacer la cama', amount: 5, emoji: '🛏️' },
+        { concept: 'Deberes / lectura', amount: 10, emoji: '📚' },
+        { concept: 'Poner o quitar la mesa', amount: 5, emoji: '🍽️' },
+        { concept: 'Racha de 5 días', amount: 20, emoji: '🔥' }
+      ],
+      quickEarnSoft: [
+        { concept: 'Estrellita por sonreír y ayudar', amount: 5, emoji: '⭐' },
+        { concept: 'Recoger un juguete', amount: 5, emoji: '🧸' },
+        { concept: 'Comer muy bien', amount: 10, emoji: '🍎' },
+        { concept: 'Abrazo gigante', amount: 5, emoji: '🤗' }
+      ],
+      quickFine: [
+        { concept: 'Ropa o mochila tirada', amount: 5, emoji: '🎒' },
+        { concept: 'No respetar el turno', amount: 10, emoji: '⏳' }
+      ],
+      quickFineSoft: [
+        { concept: 'Toque simbólico suave', amount: 1, emoji: '💭' }
+      ],
+      rewards: [
+        { id: 'rw-1', emoji: '🎬', name: 'Elegir peli o cena', cost: 20 },
+        { id: 'rw-2', emoji: '🎮', name: '30 min extra pantalla', cost: 30 },
+        { id: 'rw-3', emoji: '🎢', name: 'Plan especial', cost: 100 },
+        { id: 'rw-4', emoji: '🎁', name: 'Capricho grande', cost: 200 }
+      ],
+      transactions: [
+        {
+          id: 'tx-init-yulen',
+          profileId: 'yulen',
+          type: 'earn',
+          concept: 'Paga semanal (+100 HM)',
+          amount: 100,
+          date: new Date().toISOString()
+        }
+      ]
+    };
+
+    let state = loadState();
+    let toastTimer = null;
+    let resetConfirmArmed = false;
+    let resetConfirmTimer = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          countdown: { ...DEFAULT_STATE.countdown, ...(parsed.countdown || {}) }
+        };
+      } catch (e) {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Error guardando en localStorage:', e);
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+    }
+
+    function getActiveProfile() {
+      return state.profiles.find(p => p.id === state.activeProfileId) || state.profiles[0];
+    }
+
+    function getStartOfWeek() {
+      const now = new Date();
+      const day = now.getDay();
+      const diff = (day === 0 ? -6 : 1) - day;
+      const monday = new Date(now);
+      monday.setDate(now.getDate() + diff);
+      monday.setHours(0, 0, 0, 0);
+      return monday;
+    }
+
+    function getProfileStats(profileId) {
+      const txs = state.transactions.filter(t => t.profileId === profileId);
+      const startOfWeek = getStartOfWeek();
+      let balance = 0, weekEarned = 0, weekFines = 0, weekSpent = 0;
+
+      for (const tx of txs) {
+        const isThisWeek = new Date(tx.date) >= startOfWeek;
+        if (tx.type === 'earn') {
+          balance += tx.amount;
+          if (isThisWeek) weekEarned += tx.amount;
+        } else if (tx.type === 'fine') {
+          balance -= tx.amount;
+          if (isThisWeek) weekFines += tx.amount;
+        } else if (tx.type === 'spend') {
+          balance -= tx.amount;
+          if (isThisWeek) weekSpent += tx.amount;
+        }
+      }
+      return { balance, weekEarned, weekFines, weekSpent, txs };
+    }
+
+    function addTransaction(type, concept, amount, targetProfileId = null) {
+      const cleanAmount = Math.max(1, Math.round(Number(amount) || 0));
+      if (!concept || cleanAmount <= 0) return;
+
+      const profile = targetProfileId
+        ? state.profiles.find(p => p.id === targetProfileId)
+        : getActiveProfile();
+      if (!profile) return;
+
+      if (type === 'spend') {
+        const { balance } = getProfileStats(profile.id);
+        if (balance < cleanAmount) {
+          showToast(`No hay suficientes HM (tiene ${balance} HM)`);
+          return;
+        }
+      }
+
+      state.transactions.unshift({
+        id: 'tx-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        profileId: profile.id,
+        type,
+        concept: concept.trim(),
+        amount: cleanAmount,
+        date: new Date().toISOString()
+      });
+
+      saveState();
+      if (!targetProfileId) {
+        render();
+        closeAllModals();
+        if (type === 'earn') showToast(`+${cleanAmount} HM añadidas a ${profile.name}`);
+        if (type === 'fine') showToast(`-${cleanAmount} HM por multa`);
+        if (type === 'spend') showToast(`¡Canjeado! -${cleanAmount} HM`);
+      }
+    }
+
+    function deleteTransaction(txId) {
+      state.transactions = state.transactions.filter(t => t.id !== txId);
+      saveState();
+      render();
+      showToast('Movimiento deshecho');
+    }
+
+    function formatTxDate(iso) {
+      return new Date(iso).toLocaleDateString('es-ES', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function createSparkles() {
+      const container = document.getElementById('sparkles-container');
+      container.innerHTML = '';
+      for (let i = 0; i < 18; i++) {
+        const s = document.createElement('div');
+        s.className = 'sparkle';
+        const size = Math.random() * 4 + 2;
+        s.style.width = `${size}px`;
+        s.style.height = `${size}px`;
+        s.style.left = `${Math.random() * 100}%`;
+        s.style.top = `${Math.random() * 100}%`;
+        s.style.animationDuration = `${Math.random() * 6 + 5}s`;
+        s.style.animationDelay = `${Math.random() * 5}s`;
+        container.appendChild(s);
+      }
+    }
+
+    function render() {
+      const activeProfile = getActiveProfile();
+      if (!activeProfile) return;
+
+      const isSoft = Boolean(activeProfile.softMode);
+      const stats = getProfileStats(activeProfile.id);
+
+      // 1. Selector de perfiles
+      const profilesBar = document.getElementById('profiles-bar');
+      profilesBar.innerHTML = '';
+      state.profiles.forEach(profile => {
+        const isActive = profile.id === activeProfile.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-bold transition active:scale-95 ${
+          isActive
+            ? profile.softMode
+              ? 'bg-pink-400 text-slate-950 shadow-lg shadow-pink-500/25'
+              : 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/25'
+            : 'glass-card text-slate-200 hover:bg-slate-800/80'
+        }`;
+        btn.innerHTML = `<span class="text-base leading-none">${profile.avatar}</span><span>${escapeHtml(profile.name)}</span>`;
+        btn.addEventListener('click', () => {
+          state.activeProfileId = profile.id;
+          saveState();
+          render();
+        });
+        profilesBar.appendChild(btn);
+      });
+
+      // 2. Hero y Modo Suave
+      document.getElementById('hero-avatar').textContent = activeProfile.avatar;
+      document.getElementById('hero-name').textContent = activeProfile.name;
+
+      const avatarRing = document.getElementById('hero-avatar-ring');
+      avatarRing.className = isSoft
+        ? 'w-16 h-16 rounded-full bg-gradient-to-br from-pink-400 to-rose-400 p-0.5 shadow-lg shadow-pink-500/30 mb-2'
+        : 'w-16 h-16 rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 p-0.5 shadow-lg shadow-sky-500/25 mb-2';
+
+      document.getElementById('soft-mode-badge').classList.toggle('hidden', !isSoft);
+      document.getElementById('soft-mode-banner').classList.toggle('hidden', !isSoft);
+      document.getElementById('fine-soft-warning').classList.toggle('hidden', !isSoft);
+
+      document.getElementById('btn-earn-label').textContent = isSoft ? 'Estrellita' : 'Ganar';
+      document.getElementById('btn-fine-label').textContent = isSoft ? 'Suave' : 'Multa';
+      document.getElementById('modal-earn-title').innerHTML = isSoft
+        ? '<span>⭐</span> Estrellitas y refuerzo positivo'
+        : '<span>✨</span> Sumar Housemoney';
+      document.getElementById('hero-balance-label').textContent = isSoft
+        ? 'Estrellitas y Housemoney ahorradas'
+        : 'Housemoney ahorradas';
+
+      const balanceEl = document.getElementById('hero-balance');
+      balanceEl.textContent = stats.balance;
+      balanceEl.className = `text-5xl font-black tracking-tight tabular-nums drop-shadow ${
+        stats.balance < 0 ? 'text-rose-400' : isSoft ? 'text-pink-300' : 'text-sky-300'
+      }`;
+      document.getElementById('shop-balance').textContent = `${stats.balance} HM`;
+
+      // Botón paga semanal
+      const weekly = Math.max(1, Number(state.weeklyAllowance) || 100);
+      document.getElementById('btn-weekly-label').textContent = `+${weekly} monedas (Paga semanal)`;
+
+      // 3. Cuenta atrás
+      renderCountdown();
+
+      // 4. Resumen semanal
+      document.getElementById('week-earned').textContent = `+${stats.weekEarned}`;
+      document.getElementById('week-fines').textContent = `-${stats.weekFines}`;
+      document.getElementById('week-spent').textContent = `${stats.weekSpent}`;
+
+      const startW = getStartOfWeek();
+      const endW = new Date(startW);
+      endW.setDate(startW.getDate() + 6);
+      const fmt = d => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+      document.getElementById('week-range-label').textContent = `${fmt(startW)} - ${fmt(endW)}`;
+
+      // 5. Movimientos y modales
+      renderTransactions(stats.txs);
+      renderQuickActions(isSoft);
+      renderShopItems(stats.balance);
+      renderSettingsProfiles();
+    }
+
+    function renderCountdown() {
+      const { emoji, title, label, date } = state.countdown;
+      const now = new Date();
+      now.setHours(0, 0, 0, 0);
+      const target = new Date(date + 'T00:00:00');
+      const days = Math.ceil((target - now) / (1000 * 60 * 60 * 24));
+
+      document.getElementById('countdown-emoji').textContent = emoji || '🎄';
+      document.getElementById('countdown-bg-emoji').textContent = emoji || '👑';
+      document.getElementById('countdown-title').textContent = title || '¡Felices fiestas!';
+      document.getElementById('countdown-days').textContent = days >= 0 ? days : 0;
+
+      const textEl = document.getElementById('countdown-text');
+      if (days > 1) textEl.textContent = `Faltan ${days} días ${label}`;
+      else if (days === 1) textEl.textContent = `¡Falta 1 día ${label}!`;
+      else if (days === 0) textEl.textContent = `¡Hoy es el gran día ${label}!`;
+      else textEl.textContent = `Meta alcanzada · Toca para fijar otra`;
+
+      document.getElementById('countdown-date-label').textContent =
+        target.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function renderTransactions(txs) {
+      const list = document.getElementById('transactions-list');
+      document.getElementById('tx-count-badge').textContent = txs.length;
+
+      if (txs.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-6 text-slate-400">
+            <p class="text-2xl mb-1">🪙</p>
+            <p class="text-xs font-medium">Aún no hay movimientos para este perfil.</p>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = txs.slice(0, 25).map(tx => {
+        const isEarn = tx.type === 'earn';
+        const isFine = tx.type === 'fine';
+        const badgeColor = isEarn
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+          : isFine
+            ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+            : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+        const icon = isEarn ? '↑' : isFine ? '!' : '🛒';
+        const sign = isEarn ? '+' : '-';
+        const catLabel = isEarn ? 'Ganado' : isFine ? 'Multa' : 'Gastado';
+
+        return `
+          <div class="flex items-center justify-between gap-2.5 p-2.5 rounded-2xl bg-slate-900/60 border border-white/5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl border flex items-center justify-center text-sm font-bold shrink-0 ${badgeColor}">
+                ${icon}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs sm:text-sm font-semibold text-white truncate">${escapeHtml(tx.concept)}</p>
+                <p class="text-[10px] text-slate-400">${catLabel} · ${formatTxDate(tx.date)}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="text-sm font-black tabular-nums ${isEarn ? 'text-emerald-400' : isFine ? 'text-rose-400' : 'text-amber-400'}">
+                ${sign}${tx.amount}
+              </span>
+              <button
+                type="button"
+                onclick="deleteTransaction('${tx.id}')"
+                title="Deshacer movimiento"
+                class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-xs transition"
+              >
+                ↩
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderQuickActions(isSoft) {
+      const earnItems = isSoft ? state.quickEarnSoft : state.quickEarn;
+      document.getElementById('quick-earn-list').innerHTML = earnItems.map(item => `
+        <button
+          type="button"
+          onclick="addTransaction('earn', '${escapeAttr(item.concept)}', ${item.amount})"
+          class="flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-800/90 hover:bg-emerald-950/70 border border-slate-700 hover:border-emerald-500/50 text-left transition active:scale-[0.98]"
+        >
+          <span class="flex items-center gap-2.5 text-sm font-semibold text-white">
+            <span class="text-lg">${item.emoji}</span>
+            ${escapeHtml(item.concept)}
+          </span>
+          <span class="text-sm font-black text-emerald-400">+${item.amount} HM</span>
+        </button>
+      `).join('');
+
+      const fineItems = isSoft ? state.quickFineSoft : state.quickFine;
+      document.getElementById('quick-fine-list').innerHTML = fineItems.map(item => `
+        <button
+          type="button"
+          onclick="addTransaction('fine', '${escapeAttr(item.concept)}', ${item.amount})"
+          class="flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-800/90 hover:bg-rose-950/70 border border-slate-700 hover:border-rose-500/50 text-left transition active:scale-[0.98]"
+        >
+          <span class="flex items-center gap-2.5 text-sm font-semibold text-white">
+            <span class="text-lg">${item.emoji}</span>
+            ${escapeHtml(item.concept)}
+          </span>
+          <span class="text-sm font-black text-rose-400">-${item.amount} HM</span>
+        </button>
+      `).join('');
+    }
+
+    function renderShopItems(currentBalance) {
+      document.getElementById('shop-items-list').innerHTML = state.rewards.map(rw => {
+        const canAfford = currentBalance >= rw.cost;
+        return `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-800/90 border border-slate-700">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-2xl shrink-0">${rw.emoji}</span>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-white truncate">${escapeHtml(rw.name)}</p>
+                <p class="text-xs font-semibold text-amber-400">${rw.cost} HM</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onclick="addTransaction('spend', '${escapeAttr(rw.name)}', ${rw.cost})"
+                class="px-3 py-2 rounded-xl text-xs font-extrabold transition active:scale-95 ${
+                  canAfford
+                    ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+                    : 'bg-slate-700 text-slate-400'
+                }"
+              >
+                Canjear
+              </button>
+              <button
+                type="button"
+                onclick="deleteReward('${rw.id}')"
+                title="Eliminar premio"
+                class="p-2 rounded-xl bg-slate-900/70 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs transition"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function deleteReward(rewardId) {
+      state.rewards = state.rewards.filter(r => r.id !== rewardId);
+      saveState();
+      render();
+    }
+
+    function renderSettingsProfiles() {
+      document.getElementById('settings-profiles-list').innerHTML = state.profiles.map(p => `
+        <div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-800/70 border border-slate-700/80">
+          <div class="flex items-center gap-1.5 flex-1 min-w-0">
+            <input
+              type="text"
+              value="${escapeAttr(p.avatar)}"
+              maxlength="2"
+              onchange="updateProfile('${p.id}', 'avatar', this.value)"
+              class="w-9 bg-slate-900 border border-slate-700 rounded-lg py-1 text-center text-base focus:outline-none focus:border-sky-400"
+            />
+            <input
+              type="text"
+              value="${escapeAttr(p.name)}"
+              onchange="updateProfile('${p.id}', 'name', this.value)"
+              class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs sm:text-sm text-white focus:outline-none focus:border-sky-400"
+            />
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onclick="toggleSoftMode('${p.id}')"
+              title="Activar o desactivar Modo suave (2 añitos)"
+              class="p-1.5 rounded-lg border text-xs transition ${
+                p.softMode
+                  ? 'bg-pink-500/25 border-pink-400/50 text-pink-200'
+                  : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-pink-300'
+              }"
+            >
+              🌸
+            </button>
+            ${state.profiles.length > 1 ? `
+              <button
+                type="button"
+                onclick="deleteProfile('${p.id}')"
+                class="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 text-xs"
+                title="Eliminar perfil"
+              >
+                ✕
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function updateProfile(id, field, value) {
+      const profile = state.profiles.find(p => p.id === id);
+      const trimmed = value.trim();
+      if (!profile || !trimmed) return;
+      profile[field] = trimmed;
+      saveState();
+      render();
+    }
+
+    function toggleSoftMode(id) {
+      const profile = state.profiles.find(p => p.id === id);
+      if (!profile) return;
+      profile.softMode = !profile.softMode;
+      saveState();
+      render();
+      showToast(profile.softMode ? `Modo suave activado para ${profile.name}` : `Modo normal activado para ${profile.name}`);
+    }
+
+    function deleteProfile(id) {
+      if (state.profiles.length <= 1) return;
+      state.profiles = state.profiles.filter(p => p.id !== id);
+      if (state.activeProfileId === id) state.activeProfileId = state.profiles[0].id;
+      saveState();
+      render();
+      showToast('Perfil eliminado');
+    }
+
+    // Modales
+    const backdrop = document.getElementById('modal-backdrop');
+    function openModal(name) {
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      document.querySelectorAll('.modal-panel').forEach(p => p.classList.add('hidden'));
+      const target = document.getElementById(`modal-${name}`);
+      if (target) target.classList.remove('hidden');
+
+      if (name === 'settings') {
+        document.getElementById('input-weekly-amount').value = state.weeklyAllowance || 100;
+        document.getElementById('input-cd-emoji').value = state.countdown.emoji;
+        document.getElementById('input-cd-title').value = state.countdown.title;
+        document.getElementById('input-cd-label').value = state.countdown.label;
+        document.getElementById('input-cd-date').value = state.countdown.date;
+      }
+    }
+
+    function closeAllModals() {
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+      document.querySelectorAll('.modal-panel').forEach(p => p.classList.add('hidden'));
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/\\/g, '\\\\');
+    }
+
+    // ================= EVENTOS =================
+    document.querySelectorAll('[data-open-modal]').forEach(btn => {
+      btn.addEventListener('click', () => openModal(btn.dataset.openModal));
+    });
+    document.querySelectorAll('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', closeAllModals);
+    });
+    backdrop.addEventListener('click', e => {
+      if (e.target === backdrop) closeAllModals();
+    });
+
+    document.getElementById('btn-open-settings').addEventListener('click', () => openModal('settings'));
+    document.getElementById('btn-edit-countdown').addEventListener('click', () => openModal('settings'));
+
+    // Botón principal: +100 monedas (Paga semanal)
+    document.getElementById('btn-weekly-allowance').addEventListener('click', () => {
+      const weekly = Math.max(1, Number(state.weeklyAllowance) || 100);
+      addTransaction('earn', `Paga semanal (+${weekly} HM)`, weekly);
+    });
+
+    // Ajustes: guardar cantidad paga semanal
+    document.getElementById('btn-save-weekly-amount').addEventListener('click', () => {
+      const val = Math.max(1, Math.round(Number(document.getElementById('input-weekly-amount').value) || 100));
+      state.weeklyAllowance = val;
+      saveState();
+      render();
+      showToast(`Paga semanal fijada en ${val} HM`);
+    });
+
+    // Ajustes: añadir paga semanal a TODOS los peques
+    document.getElementById('btn-pay-all-kids').addEventListener('click', () => {
+      const weekly = Math.max(1, Number(state.weeklyAllowance) || 100);
+      state.profiles.forEach(p => {
+        addTransaction('earn', `Paga semanal (+${weekly} HM)`, weekly, p.id);
+      });
+      render();
+      closeAllModals();
+      showToast(`¡+${weekly} HM añadidos a los ${state.profiles.length} perfiles!`);
+    });
+
+    // Formularios manuales
+    document.getElementById('form-custom-earn').addEventListener('submit', e => {
+      e.preventDefault();
+      addTransaction('earn', document.getElementById('earn-concept').value, document.getElementById('earn-amount').value);
+      e.target.reset();
+      document.getElementById('earn-amount').value = 10;
+    });
+
+    document.getElementById('form-custom-fine').addEventListener('submit', e => {
+      e.preventDefault();
+      addTransaction('fine', document.getElementById('fine-concept').value, document.getElementById('fine-amount').value);
+      e.target.reset();
+      document.getElementById('fine-amount').value = 5;
+    });
+
+    document.getElementById('form-add-reward').addEventListener('submit', e => {
+      e.preventDefault();
+      const emoji = document.getElementById('reward-emoji').value.trim() || '🎁';
+      const name = document.getElementById('reward-name').value.trim();
+      const cost = Math.max(1, Math.round(Number(document.getElementById('reward-cost').value) || 0));
+      if (!name) return;
+      state.rewards.push({ id: 'rw-' + Date.now(), emoji, name, cost });
+      saveState();
+      render();
+      e.target.reset();
+      document.getElementById('reward-emoji').value = '🎁';
+      document.getElementById('reward-cost').value = 25;
+      showToast('Premio añadido a la tienda');
+    });
+
+    document.getElementById('form-add-profile').addEventListener('submit', e => {
+      e.preventDefault();
+      const avatar = document.getElementById('new-profile-avatar').value.trim() || '🧒';
+      const name = document.getElementById('new-profile-name').value.trim();
+      if (!name) return;
+      const id = 'prof-' + Date.now();
+      state.profiles.push({ id, name, avatar, softMode: false });
+      state.activeProfileId = id;
+      saveState();
+      render();
+      e.target.reset();
+      document.getElementById('new-profile-avatar').value = '🧒';
+      showToast(`Perfil "${name}" creado`);
+    });
+
+    document.getElementById('form-countdown').addEventListener('submit', e => {
+      e.preventDefault();
+      state.countdown = {
+        emoji: document.getElementById('input-cd-emoji').value.trim() || '🎄',
+        title: document.getElementById('input-cd-title').value.trim() || '¡Felices fiestas!',
+        label: document.getElementById('input-cd-label').value.trim() || '',
+        date: document.getElementById('input-cd-date').value || '2027-01-06'
+      };
+      saveState();
+      render();
+      showToast('Cuenta atrás actualizada');
+    });
+
+    // Exportar JSON
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `housemoney-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Copia de seguridad descargada');
+    });
+
+    // Importar JSON
+    document.getElementById('input-import-json').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!imported.profiles || !Array.isArray(imported.transactions)) throw new Error('inválido');
+          state = { ...structuredClone(DEFAULT_STATE), ...imported };
+          saveState();
+          render();
+          closeAllModals();
+          showToast('Datos importados correctamente');
+        } catch {
+          showToast('El archivo JSON no es válido');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Reiniciar datos (doble clic seguro sin confirm())
+    document.getElementById('btn-reset-data').addEventListener('click', e => {
+      const btn = e.currentTarget;
+      if (!resetConfirmArmed) {
+        resetConfirmArmed = true;
+        btn.textContent = '⚠️ Pulsa otra vez para confirmar el reinicio';
+        clearTimeout(resetConfirmTimer);
+        resetConfirmTimer = setTimeout(() => {
+          resetConfirmArmed = false;
+          btn.textContent = '🗑️ Reiniciar todos los datos';
+        }, 4000);
+        return;
+      }
+      resetConfirmArmed = false;
+      clearTimeout(resetConfirmTimer);
+      btn.textContent = '🗑️ Reiniciar todos los datos';
+      state = structuredClone(DEFAULT_STATE);
+      saveState();
+      render();
+      closeAllModals();
+      showToast('Datos reiniciados');
+    });
+
+    // Toque en la moneda central
+    document.getElementById('hero-coin').addEventListener('click', () => {
+      const p = getActiveProfile();
+      const s = getProfileStats(p.id);
+      showToast(`${p.avatar} ${p.name} tiene ${s.balance} HM`);
+    });
+
+    window.addEventListener('load', () => {
+      createSparkles();
+      initSnowfall();
+      render();
+    });
+
+    /**
+     * Efecto ligero de nieve cayendo en canvas (optimizado y sin bloquear clics)
+     */
+    function initSnowfall() {
+      const canvas = document.getElementById('snow-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let width = 0;
+      let height = 0;
+      let flakes = [];
+
+      function resizeCanvas() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      }
+
+      function createFlakes() {
+        const count = Math.min(70, Math.max(30, Math.floor(width / 18)));
+        flakes = Array.from({ length: count }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: Math.random() * 2.6 + 1,
+          speedY: Math.random() * 0.9 + 0.35,
+          driftX: Math.random() * 0.5 - 0.25,
+          opacity: Math.random() * 0.55 + 0.3
+        }));
+      }
+
+      function drawSnow() {
+        ctx.clearRect(0, 0, width, height);
+        for (const f of flakes) {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(240, 249, 255, ${f.opacity})`;
+          ctx.fill();
+
+          f.y += f.speedY;
+          f.x += f.driftX + Math.sin(f.y * 0.015) * 0.2;
+
+          if (f.y > height + 6) {
+            f.y = -6;
+            f.x = Math.random() * width;
+          }
+          if (f.x > width + 6) f.x = -6;
+          if (f.x < -6) f.x = width + 6;
+        }
+        requestAnimationFrame(drawSnow);
+      }
+
+      resizeCanvas();
+      createFlakes();
+      drawSnow();
+
+      window.addEventListener('resize', () => {
+        resizeCanvas();
+        createFlakes();
+      });
+    }
+  </script>
+</body>
+</html>
